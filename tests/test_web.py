@@ -52,6 +52,13 @@ class WebTests(unittest.TestCase):
                 self.assertEqual(headers['X-Content-Type-Options'],'nosniff')
                 self.assertIn("script-src 'self'",headers['Content-Security-Policy'])
 
+    def test_running_version(self):
+        from fxwatch import __version__
+        page = self.request('/')[2].decode()
+        self.assertEqual(page.count('v'+__version__), 1)
+        self.assertIn('v'+__version__+'</span></footer>', page)
+        self.assertEqual(json.loads(self.request('/api/summary')[2])['version'], __version__)
+
     def test_four_currency_summary_keeps_precision_and_omits_secrets(self):
         self.c['telegram_token']='hidden-token'
         status,_,body=self.request('/api/summary')

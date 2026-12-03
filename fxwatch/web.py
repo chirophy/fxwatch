@@ -13,6 +13,7 @@ import os
 import sqlite3
 from .config import load
 from .engine import connect, snapshot, now_cn, QUALITY, get_state
+from . import __version__
 from .sources import CURRENCIES, NAMES, URLS
 
 STATIC = Path(__file__).with_name("static")
@@ -21,6 +22,9 @@ ASSETS = {"/": ("index.html", "text/html"),
           "/style.css": ("style.css", "text/css"),
           "/favicon.svg": ("favicon.svg", "image/svg+xml")}
 SOURCE_PAGES = {**URLS, "cmb": "https://fx.cmbchina.cn/hq/",
+                "cgb": ("https://www.cgbchina.com.cn/gws-web/main/extends/common.html"
+                        "?pageCode=PC200002450&checkFactor=7c65f7bbd115aba61be07309c036ab"
+                        "&componentName=foreignExchangeRateDetail"),
                 "icbc": "https://www.sh.icbc.com.cn/ICBC/金融信息/行情数据/人民币即期外汇牌价/default.htm"}
 
 
@@ -57,7 +61,7 @@ def public_snapshot(db, c, now):
                           "best_banks": [r["bank"] for r in valid if comparable and Decimal(r["sell"]) == best],
                           "spread": str(Decimal(valid[-1]["sell"])-best) if comparable else None,
                           "observed_day_low": str(min(Decimal(r[0]) for r in low)) if low else None})
-    return {"as_of": data["as_of"], "last_cycle": get_state(db, "last_cycle"),
+    return {"version": __version__, "as_of": data["as_of"], "last_cycle": get_state(db, "last_cycle"),
             "interval_seconds": c["interval_seconds"], "quote_max_age_seconds": c["max_quote_age_seconds"],
             "fetch_max_age_seconds": c["max_fetch_age_seconds"],
             "minimum_banks": c["min_comparison_banks"],
@@ -120,6 +124,8 @@ class App:
             elif path in ASSETS:
                 filename, mime = ASSETS[path]
                 payload = (STATIC / filename).read_bytes()
+                if path == "/":
+                    payload = payload.replace(b"__FX_VERSION__", __version__.encode("ascii"))
             elif path in ("/api/summary", "/api/history", "/api/export.csv", "/api/health"):
                 params = parse_qs(environ.get("QUERY_STRING", ""), max_num_fields=10)
                 cur = params.get("currency", ["USD"])[0]

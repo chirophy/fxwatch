@@ -18,6 +18,31 @@ NOW = datetime(2026, 11, 16, 10, 0, tzinfo=CN)
 
 
 class ParserTests(unittest.TestCase):
+    def test_cgb_json_request_and_prices(self):
+        from fxwatch.sources import fetch
+        raw = (FIXTURES / "cgb_latest.json").read_bytes()
+        with patch("urllib.request.urlopen") as open_url:
+            response = open_url.return_value.__enter__.return_value
+            response.url = URLS["cgb"]
+            response.headers.get_content_charset.return_value = "utf-8"
+            response.read.return_value = raw
+            rows, saved = fetch("cgb")
+            req = open_url.call_args.args[0]
+            self.assertEqual((req.get_method(), req.data), ("POST", b"{}"))
+            self.assertEqual(saved, raw)
+            response.read.return_value = (FIXTURES / "cgb.txt").read_bytes()
+            with self.assertRaises(SourceError):
+                fetch("cgb")
+        self.assertEqual({q.currency: str(q.sell) for q in rows},
+                         dict(USD="6.6742", EUR="7.2589", HKD="0.8515", JPY="0.041585"))
+        self.assertTrue(all(q.quoted_at == stamp("2026-12-02 14:00:26") for q in rows))
+
+    def test_cgb_rejects_incomplete_or_failed_response(self):
+        text = (FIXTURES / "cgb_latest.json").read_text(encoding="utf8")
+        for field in ("000000", "sellingRate", "unit", "exchangePublishDate", "JPY/CNY"):
+            with self.subTest(field=field), self.assertRaises(SourceError):
+                parse("cgb", text.replace(field, "unknown"))
+
     def test_actual_bank_samples_and_units(self):
         expected = {"cgb": ("6.6835", "7.3762"), "hxb": ("6.6831", "7.3802"),
                     "boc": ("6.6869", "7.3801"), "citic": ("6.6895", "7.3782"),
@@ -222,6 +247,9 @@ class EngineTests(unittest.TestCase):
         output=self.root/'report.html'
         render(self.db,self.c,output,NOW)
         page=output.read_text(encoding='utf8')
+        from fxwatch import __version__
+        self.assertEqual(page.count('v'+__version__), 1)
+        self.assertIn('v'+__version__+'</div></footer>',page)
         self.assertIn('<svg',page)
         self.assertNotIn('test-token',page)
         self.assertIn('6.68',page)

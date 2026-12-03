@@ -2,7 +2,7 @@
 # Build, smoke-test, then publish one native Linux architecture to Docker Hub.
 set -euo pipefail
 repo="${1:-chirophy/fxwatch}"
-version="${2:-1.3.0}"
+version="${2:-1.3.3}"
 if [[ ! "$repo" =~ ^[a-z0-9][a-z0-9_-]*/[a-z0-9][a-z0-9_.-]*$ ]] || \
    [[ ! "$version" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]*$ ]]; then
   echo 'Invalid Docker Hub repository or tag.' >&2

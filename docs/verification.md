@@ -1,10 +1,10 @@
 # 官方数据源与验证记录
 
-当前版本 1.3.0：USD/EUR/HKD/JPY 四币种、Web 看板与单容器 Docker 部署。银行联网与浏览器记录来自 2026-11-16 的 1.0/1.1 版验证，单容器配置于 2026-11-20 更新；时间均为北京时间。数据源直接访问银行域名，不请求第三方汇率服务。
+当前版本 1.3.3：USD/EUR/HKD/JPY 四币种、Web 看板与单容器 Docker 部署。广发新版 JSON 接口于 2026-12-02 联网验证，其余银行联网与浏览器记录来自 2026-11-16 的 1.0/1.1 版验证，单容器配置于 2026-11-20 更新；时间均为北京时间。数据源直接访问银行域名，不请求第三方汇率服务。
 
 | 银行 | 官方数据地址 | 现汇卖出字段 | 原始单位/时间 |
 |---|---|---|---|
-| 广发 | https://www.cgbchina.com.cn/searchExchangePrice.gsp | 表头 `现汇卖出价`，第 7 列 | 读取第 3 列基数；USD/EUR/HKD 为 1，JPY 为 100；页尾发布时间 |
+| 广发 | POST https://www.cgbchina.com.cn/gws/exchangeRate/selectLatestRate.fun，JSON `{}` | `body.rateList[].sellingRate` | 按 `currencyCode` 匹配外币/CNY，除以各行 `unit`，时间取 `body.exchangePublishDate`。旧 HTML 仅用于历史回放。 |
 | 华夏 | https://psbank.hxb.com.cn/gateway/forexquote.jsp | `现汇现钞卖出价`，第 5 列 | 每 100 外币；行内完整发布时间 |
 | 中行 | https://www.boc.cn/sourcedb/whpj/ | `现汇卖出价`，第 4 列 | 每 100 外币；发布日期与发布时间 |
 | 工行 | https://papi.icbc.com.cn/exchanges/ns/getLatest | JSON `foreignSell`，POST 空请求体 | 每 100 外币；`publishDate` + `publishTime` |
@@ -43,4 +43,4 @@ Web 在 1.1 开发阶段完成桌面与手机浏览器验证，包括币种切�
 
 开发机未安装 Docker 引擎，因此本地没有执行 1.3 镜像构建、Linux 容器、Tini、Linux 进程组信号、卷权限或真实 NPM 联通验收。发布脚本会在 Linux 构建服务器构建后运行临时容器，检查 API 与退出码，成功后才推送；开发测试通过不等同于该运行检查已经完成。
 
-开发过程未使用真实 Telegram 凭据发送通知，也未进行长时间稳定性测试。银行接口与出口网络可能变化，部署后的实际可用性以日志和看板状态为准。当前仓库仅维护 1.3.0 单容器 Docker 部署方案。
+开发过程未使用真实 Telegram 凭据发送通知，也未进行长时间稳定性测试。银行接口与出口网络可能变化，部署后的实际可用性以日志和看板状态为准。当前仓库仅维护 1.3.3 单容器 Docker 部署方案。

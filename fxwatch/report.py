@@ -4,6 +4,7 @@ from decimal import Decimal
 from html import escape
 from pathlib import Path
 from .engine import snapshot, QUALITY
+from . import __version__
 from .sources import NAMES, CURRENCIES
 
 COLORS = ["#007d72", "#2864c4", "#b05c00", "#8e4bb5", "#b94367", "#466275"]
@@ -69,7 +70,7 @@ h2{{font-size:42px;line-height:1.2;margin:16px 0}}h3{{margin:0 0 18px}}.scroll{{
 <p>美元 · 欧元 · 港币 · 日元 ｜ 现汇卖出价 · 人民币 / 1 单位外币</p><p class="muted">报告生成于 {now:%Y-%m-%d %H:%M:%S}（北京时间）。这是静态快照，请重新生成获取最新状态。</p></header>
 <div class="cards">{"".join(cards)}</div><section><h3>各行报价与数据状态</h3><div class="scroll"><table><thead><tr><th>银行</th><th>币种</th><th>现汇卖出</th><th>状态</th><th>银行报价时间</th><th>采集时间</th><th>来源</th></tr></thead><tbody>{"".join(table)}</tbody></table></div></section>
 {"".join(charts)}<section><h3>采集诊断</h3>{'<ul>'+errors+'</ul>' if errors else '<p>暂未记录采集错误。</p>'}</section>
-<footer>仅比较有效样本，不保证为所有银行最低价。曲线横轴为采集时间，悬停可查看银行报价时间；采集中断时不连线。各行报价并非同时更新；公开牌价仅供参考，实际以银行成交确认页为准。</footer></main></html>'''
+<footer>仅比较有效样本，不保证为所有银行最低价。曲线横轴为采集时间，悬停可查看银行报价时间；采集中断时不连线。各行报价并非同时更新；公开牌价仅供参考，实际以银行成交确认页为准。<div style="text-align:center;margin-top:12px;font-size:12px">v{__version__}</div></footer></main></html>'''
     Path(output).parent.mkdir(parents=True, exist_ok=True)
     temp = Path(str(output) + ".tmp")
     temp.write_text(page, encoding="utf-8")

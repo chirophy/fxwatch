@@ -15,7 +15,8 @@ files = [root/name for name in ('README.md', 'config.example.toml', '.gitignore'
                                 'requirements-docker.txt', 'compose.yaml', 'deploy/config.docker.toml',
                                 'docs/docker.md', 'docs/dockerhub.md', 'docs/verification.md', 'docs/rules.md')]
 for folder, pattern in [('fxwatch','*.py'), ('fxwatch/static','*'), ('tests','*.py'),
-                        ('tests/fixtures','*.txt'), ('scripts','*.py'), ('scripts','*.sh')]:
+                        ('tests/fixtures','*.txt'), ('tests/fixtures','*.json'),
+                        ('scripts','*.py'), ('scripts','*.sh')]:
     files.extend(p for p in (root/folder).glob(pattern) if p.is_file())
 files = sorted(set(files))
 dist = root/'dist'
@@ -33,11 +34,12 @@ with tarfile.open(dist/f'{base}.tar.gz','w:gz') as tar, zipfile.ZipFile(dist/f'{
         tar.addfile(entry,io.BytesIO(content))
         archive.writestr(name,content)
 checks=[]
-for extension in ('tar.gz','zip'):
-    path=dist/f'{base}.{extension}'
+updater = dist/'fxwatch-update.py'
+updater.write_bytes((root/'scripts/upgrade.py').read_bytes())
+for path in (dist/f'{base}.tar.gz', dist/f'{base}.zip', updater):
     checks.append(hashlib.sha256(path.read_bytes()).hexdigest()+'  '+path.name)
     print(path.name, path.stat().st_size, 'bytes')
-(dist/'SHA256SUMS').write_text('\n'.join(checks)+'\n',encoding='ascii')
+(dist/'SHA256SUMS').write_bytes(('\n'.join(checks)+'\n').encode('ascii'))
 with tarfile.open(dist/f'{base}.tar.gz') as tar:
     names=tar.getnames()
     assert len(names)==len(files)

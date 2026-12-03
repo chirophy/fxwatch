@@ -1,8 +1,24 @@
 # 单容器 Docker 部署 · chirophy/fxwatch · 8099
 
-1.3.0 将数据库初始化、银行采集和 Web 合并进一个容器，镜像为 `chirophy/fxwatch:1.3.0`。首次启动自动创建配置和数据库；后续重启保留它们。直接访问 `http://服务器IP:8099`，不用手动创建网络、加入 NPM 网络或安装宿主机 Python。
+1.3.3 将数据库初始化、银行采集和 Web 合并进一个容器，镜像为 `chirophy/fxwatch:1.3.3`。首次启动自动创建配置和数据库；后续重启保留它们。直接访问 `http://服务器IP:8099`，不用手动创建网络、加入 NPM 网络或安装宿主机 Python。
 
 容器内使用 Tini 和进程管理程序处理启动、退出与信号。采集和 Web 中任一个进程意外退出，整个容器会退出，由 `--restart unless-stopped` 重启。银行请求失败按原退避规则处理，不会因为某家银行暂时不可用就重启容器。
+
+## 从 GitHub Release 首次部署
+
+Linux 服务器需要 Docker 和 Compose v2。此包包含源码，构建时需要联网下载基础镜像与依赖。在空目录执行以下命令。
+
+```bash
+base=https://github.com/chirophy/fxwatch/releases/download/v1.3.3
+curl -fLO "$base/fxwatch-1.3.3.tar.gz" &&
+curl -fLO "$base/SHA256SUMS" &&
+grep '  fxwatch-1[.]3[.]3[.]tar[.]gz$' SHA256SUMS | sha256sum -c - &&
+tar xzf fxwatch-1.3.3.tar.gz &&
+cd fxwatch-1.3.3 &&
+docker compose up -d --build --pull never
+```
+
+已有 Compose 部署请先备份数据，保留原项目名、数据卷及 .env 设置，并检查 FXWATCH_IMAGE 是否仍指向旧版本。已有标准 docker run 部署请在校验并解压后进入源码目录，执行 `python3 scripts/upgrade.py`，跳过上面的 Compose 启动命令。
 
 ## 一次构建并发布到 Docker Hub
 
@@ -17,21 +33,21 @@ bash scripts/publish-image.sh
 
 登录时在服务器终端输入 Docker Hub 密码或访问令牌，不要填写到源码或聊天中。确保账号有 `chirophy/fxwatch` 的推送权限；需要时先在 Docker Hub 创建 `fxwatch` 仓库。
 
-脚本会依次构建 `chirophy/fxwatch:1.3.0`、启动临时单容器、检查四币种 API、检查正常停止，然后推送。临时容器使用独立匿名卷，不访问正式的 `fxwatch-data`。检查失败会停止发布并显示日志。正式旧服务即使正在使用 8099 也不影响该测试，因为临时容器不发布宿主机端口。
+脚本会依次构建 `chirophy/fxwatch:1.3.3`、启动临时单容器、检查四币种 API、检查正常停止，然后推送。临时容器使用独立匿名卷，不访问正式的 `fxwatch-data`。检查失败会停止发布并显示日志。正式旧服务即使正在使用 8099 也不影响该测试，因为临时容器不发布宿主机端口。
 
-脚本默认发布当前构建机器的 CPU 架构：例如 x86_64 对应 linux/amd64。它只更新 `1.3.0` 标签，不会覆盖 `latest`。
+脚本默认发布当前构建机器的 CPU 架构：例如 x86_64 对应 linux/amd64。它只更新 `1.3.3` 标签，不会覆盖 `latest`。
 
 如果后续服务器包含不同架构，可在有 Docker Buildx 和相应构建/模拟支持的环境分别测试，再发布多架构标签：
 
 ```bash
 docker buildx create --name fxwatch-builder --driver docker-container --use
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t chirophy/fxwatch:1.3.0 --push .
+  -t chirophy/fxwatch:1.3.3 --push .
 ```
 
 同名 builder 已存在时使用 `docker buildx use fxwatch-builder`。此可选命令直接构建并推送，不会调用上面的运行检查脚本。
 
-## 其他服务器只需要一条启动命令
+## 镜像已推送到 Docker Hub 后启动
 
 镜像推送成功后执行（私有仓库需先登录）：
 
@@ -42,7 +58,7 @@ docker run -d \
   --stop-timeout 90 \
   -p 8099:8099 \
   -v fxwatch-data:/data \
-  chirophy/fxwatch:1.3.0
+  chirophy/fxwatch:1.3.3
 ```
 
 然后访问 `http://服务器IP:8099`。按需要在服务器网络、防火墙和云安全组中允许 TCP 8099。该入口使用 HTTP；若使用 NPM 提供 HTTPS，上游填写 NPM 可达的服务器 IP、端口 8099、Scheme `http`，无需连接项目网络。
@@ -107,8 +123,8 @@ TELEGRAM_CHAT_ID=你的ChatID
 2. 获取新镜像；已经发布时使用拉取，尚未发布时可在新源码目录构建：
 
    ```bash
-   docker pull chirophy/fxwatch:1.3.0
-   # 或者在新源码目录执行：docker build -t chirophy/fxwatch:1.3.0 .
+   docker pull chirophy/fxwatch:1.3.3
+   # 或者在新源码目录执行：docker build -t chirophy/fxwatch:1.3.3 .
    ```
 
 3. 将旧项目的 `config.toml` 导入数据卷，保留目标价和采集设置。替换下面绝对路径；旧配置须使用 `/data/...` 路径并且可被 UID 10001 读取。此命令用独占写入，若卷内已有 `config.toml` 会拒绝覆盖，应先核对已有配置：
@@ -117,7 +133,7 @@ TELEGRAM_CHAT_ID=你的ChatID
    docker run --rm \
      -v fxwatch-data:/data \
      --mount type=bind,source=/旧部署目录/config.toml,target=/migration.toml,readonly \
-     chirophy/fxwatch:1.3.0 python -c \
+     chirophy/fxwatch:1.3.3 python -c \
      'from pathlib import Path; content=Path("/migration.toml").read_bytes(); f=Path("/data/config.toml").open("xb"); f.write(content); f.close()'
    ```
 
@@ -142,6 +158,22 @@ docker compose -f compose.yaml up -d --no-build
 
 使用 NPM 时直接转发到 NPM 可达的服务器 IP 和 HTTP 8099，无需额外 Compose 文件或手动连接项目网络。
 
+## 保留历史数据升级
+
+使用 Watchtower 跟踪正式版时，每次推送固定版本后，在发布端执行 `docker buildx imagetools create --prefer-index=false -t chirophy/fxwatch:latest chirophy/fxwatch:1.3.3`，把最后的版本号换成已发布的新版本。此操作会更新所有跟踪 latest 的服务器可见的镜像。部署端使用新版独立脚本执行一次 `python3 ~/fxwatch-update.py latest`。stable 仍可用，但两个标签独立维护。Watchtower 自动更新不执行脚本的备份和回退，请单独定期备份。
+
+Docker Hub 模式可将新版 scripts/upgrade.py 单独保存为 ~/fxwatch-update.py，运行 `python3 ~/fxwatch-update.py 1.3.3`。每次只改为已发布的目标版本号，无需源码或单独执行 pull。脚本在停服前检查镜像内版本，相同镜像跳过切换。GitHub Release v1.3.3 包内已包含新版脚本。
+
+适用于标准 docker run 单容器 fxwatch，bridge、8099:8099、unless-stopped、fxwatch-data:/data。Compose 或面板托管、自定义安全或资源配置请用原部署工具更新，保留原挂载。脚本不会复制所有 Docker 选项。
+
+服务器需 Docker、Python 3.8+（含 sqlite3）、构建网络和足够容纳完整 /data 副本的主目录空间。在新版解压目录执行 `python3 scripts/upgrade.py`。不要同时手动操作容器。无需 .env。脚本继承相对旧镜像新增或更改的环境变量，临时文件仅当前用户可读。端口仍对所有接口开放。
+
+构建和创建容器期间旧服务继续运行。停服后复制整个 /data 到 ~/fxwatch-backup-时间-随机后缀/data，检查 SQLite，再用原卷启动新版。停服时长取决于数据量。成功后会保留已停止的旧容器，并检查页面和 API 版本、健康状态及最后一条历史记录。备份可能含敏感配置，请限制访问并定期异地备份。
+
+切换异常会尝试停止新版并启动旧版，不自动覆盖数据库。断电或 Docker 故障时用 docker ps -a 查看状态，确保只有一个采集实例运行。需要手动回退时先停止新版并改名，再把脚本打印的旧容器改名为 fxwatch 并启动。未来若有不兼容的数据库迁移，按该版迁移说明处理，必要时将停服备份恢复到独立卷后再运行旧版。
+
+升级不会重置配置。行情仍按 retention_days 清理，默认 180 天。看板最长显示 7 天。不要删除 fxwatch-data 或执行 docker compose down -v。确认运行稳定后可以按需清理已停止的旧容器和过期备份。
+
 ## 更新、备份与镜像文件导出
 
 备份使用 SQLite 在线备份接口，不直接复制运行中的数据库文件：
@@ -164,9 +196,9 @@ docker rm fxwatch
 需要导出镜像文件时：
 
 ```bash
-docker image save -o fxwatch-1.3.0-image.tar chirophy/fxwatch:1.3.0
+docker image save -o fxwatch-1.3.3-image.tar chirophy/fxwatch:1.3.3
 # 目标服务器导入后使用相同的 docker run 命令
-docker image load -i fxwatch-1.3.0-image.tar
+docker image load -i fxwatch-1.3.3-image.tar
 ```
 
 镜像不包含实际配置、数据库或 Telegram 凭据；换服务器时另外迁移数据备份。同一服务器重建容器会继续使用原卷。

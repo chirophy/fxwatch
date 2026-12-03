@@ -1,5 +1,5 @@
 """Explicit, fail-closed adapters for the six official bank sources."""
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
@@ -15,7 +15,7 @@ BOUNDS = {"USD": ("1", "30"), "EUR": ("1", "30"),
 NAMES = {"cgb": "广发银行", "hxb": "华夏银行", "boc": "中国银行",
          "icbc": "工商银行", "cmb": "招商银行", "citic": "中信银行"}
 URLS = {
-    "cgb": "https://www.cgbchina.com.cn/searchExchangePrice.gsp",
+    "cgb": "https://www.cgbchina.com.cn/gws/exchangeRate/selectLatestRate.fun",
     "hxb": "https://psbank.hxb.com.cn/gateway/forexquote.jsp",
     "boc": "https://www.boc.cn/sourcedb/whpj/",
     "icbc": "https://papi.icbc.com.cn/exchanges/ns/getLatest",
@@ -97,9 +97,26 @@ class TableParser(HTMLParser):
             self.row, self.cell = None, None
 
 
+def cgb_quotes(text):
+    try:
+        data = json.loads(text, parse_float=Decimal)
+        if data["header"]["errorCode"] != "000000":
+            raise SourceError("广发接口返回非成功状态")
+        body = data["body"]
+        pairs = {code + "/CNY": code for code in CURRENCIES}
+        for row in body["rateList"]:
+            code = pairs.get(row["currencyCode"])
+            if code:
+                yield quote("cgb", code, row["sellingRate"], row["unit"], body["exchangePublishDate"])
+    except (KeyError, TypeError, json.JSONDecodeError) as exc:
+        raise SourceError("广发牌价响应格式错误或缺少必要字段") from exc
+
+
 def parse(bank, text):
     results = []
-    if bank in ("citic", "cmb", "icbc"):
+    if bank == "cgb" and not text.lstrip().startswith("<"):
+        results.extend(cgb_quotes(text))
+    elif bank in ("citic", "cmb", "icbc"):
         data = json.loads(text)
         if bank == "citic":
             if data.get("retCode") != "AAAAAAA":
@@ -141,7 +158,9 @@ def parse(bank, text):
                 match = re.search(r"发布时间为[：:]\s*([^<]+)", text)
                 if not match:
                     raise SourceError("广发缺少发布时间")
-                results.append(quote(bank, code, row[6], row[2], match[1]))
+                # Archived HTML predates the JSON endpoint.
+                results.append(replace(quote(bank, code, row[6], row[2], match[1]),
+                                       source="https://www.cgbchina.com.cn/searchExchangePrice.gsp"))
             elif bank == "hxb":
                 if len(row) != 7:
                     raise SourceError("华夏表格列结构改变")
@@ -169,7 +188,7 @@ def fetch(bank, timeout=20, icbc_legacy_tls=True):
         # Bank's legacy TLS endpoint; this flag is scoped to this one request.
         # Certificate and hostname validation remain enabled. No global OpenSSL change.
         context.options |= getattr(ssl, "OP_LEGACY_SERVER_CONNECT", 0x4)
-    request = urllib.request.Request(URLS[bank], data=b"" if bank == "icbc" else None,
+    request = urllib.request.Request(URLS[bank], data={"icbc": b"", "cgb": b"{}"}.get(bank),
         headers={"User-Agent": "FXWatch/1.0 (personal rate monitor)",
                  "Accept": "application/json,text/html", "Content-Type": "application/json"})
     with urllib.request.urlopen(request, timeout=timeout, context=context) as response:
@@ -183,4 +202,6 @@ def fetch(bank, timeout=20, icbc_legacy_tls=True):
             text = raw.decode(encoding)
         except (UnicodeDecodeError, LookupError):
             text = raw.decode("gb18030")
+    if bank == "cgb" and not text.lstrip().startswith("{"):
+        raise SourceError("广发接口未返回 JSON 对象")
     return parse(bank, text), raw

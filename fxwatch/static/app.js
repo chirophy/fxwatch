@@ -79,6 +79,7 @@ async function refresh(){
   if(activeRefresh)return;activeRefresh=true;$('refresh').disabled=true;
   try{
     data=await getJSON('/api/summary');
+    if (data.version) $('version').textContent='v'+data.version;
     $('cadence').textContent=`网页每 30 秒更新 · 银行每 ${data.interval_seconds%60===0?data.interval_seconds/60+' 分钟':data.interval_seconds+' 秒'}采集`;
     const valid=data.rows.filter(r=>r.quality==='ok').length,full=data.banks.length*codes.length;
     $('connection').classList.toggle('degraded',valid!==full);$('connection').innerHTML=`<i></i> ${valid===full?'数据正常':valid?'部分报价有效':'等待有效报价'}`;
