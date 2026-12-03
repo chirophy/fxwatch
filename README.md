@@ -4,10 +4,10 @@ FX Watch 每 5 分钟读取广发、华夏、中国银行、工商银行、招�
 
 ## 用 Docker 部署
 
-启动 Docker，在终端运行下面这条命令。本地没有该版本时，Docker 会自动拉取镜像。无需下载源码包或单独执行 `docker pull`。
+启动 Docker，在终端运行下面这条命令。Docker 会在创建容器前检查并拉取最新镜像。已运行的容器不会随标签更新自动升级。无需下载源码包或单独执行 `docker pull`。
 
 ```sh
-docker run -d --name fxwatch --restart unless-stopped --stop-timeout 90 -p 8099:8099 -v fxwatch-data:/data chirophy/fxwatch:1.3.3
+docker run --pull=always -d --name fxwatch --restart unless-stopped --stop-timeout 90 -p 8099:8099 -v fxwatch-data:/data chirophy/fxwatch:latest
 ```
 
 在浏览器打开 [本机看板](http://localhost:8099)。如果 Docker 运行在另一台机器上，将地址中的 `localhost` 换成那台机器的 IP。首次启动后，等首轮采集完成即可看到报价。

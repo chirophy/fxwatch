@@ -5,8 +5,8 @@
 ## 启动
 
 ```bash
-docker run -d --name fxwatch --restart unless-stopped --stop-timeout 90 \
-  -p 8099:8099 -v fxwatch-data:/data chirophy/fxwatch:1.3.3
+docker run --pull=always -d --name fxwatch --restart unless-stopped --stop-timeout 90 \
+  -p 8099:8099 -v fxwatch-data:/data chirophy/fxwatch:latest
 ```
 
 打开 `http://服务器IP:8099`。无需额外配置文件或手动创建 Docker 网络。服务器需允许访问银行 HTTPS；直接访问看板需允许 TCP 8099。该入口为 HTTP，HTTPS 可由 NPM 等反向代理提供。

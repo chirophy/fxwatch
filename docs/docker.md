@@ -1,6 +1,6 @@
 # 单容器 Docker 部署 · chirophy/fxwatch · 8099
 
-1.3.3 将数据库初始化、银行采集和 Web 合并进一个容器，镜像为 `chirophy/fxwatch:1.3.3`。首次启动自动创建配置和数据库；后续重启保留它们。直接访问 `http://服务器IP:8099`，不用手动创建网络、加入 NPM 网络或安装宿主机 Python。
+1.3.3 将数据库初始化、银行采集和 Web 合并进一个容器，默认使用镜像  `chirophy/fxwatch:latest`。首次启动自动创建配置和数据库；后续重启保留它们。直接访问 `http://服务器IP:8099`，不用手动创建网络、加入 NPM 网络或安装宿主机 Python。
 
 容器内使用 Tini 和进程管理程序处理启动、退出与信号。采集和 Web 中任一个进程意外退出，整个容器会退出，由 `--restart unless-stopped` 重启。银行请求失败按原退避规则处理，不会因为某家银行暂时不可用就重启容器。
 
@@ -9,13 +9,13 @@
 首次部署直接执行以下命令。
 
 ```bash
-docker run -d \
+docker run --pull=always -d \
   --name fxwatch \
   --restart unless-stopped \
   --stop-timeout 90 \
   -p 8099:8099 \
   -v fxwatch-data:/data \
-  chirophy/fxwatch:1.3.3
+  chirophy/fxwatch:latest
 ```
 
 然后访问 `http://服务器IP:8099`。按需要在服务器网络、防火墙和云安全组中允许 TCP 8099。该入口使用 HTTP；若使用 NPM 提供 HTTPS，上游填写 NPM 可达的服务器 IP、端口 8099、Scheme `http`，无需连接项目网络。
@@ -119,7 +119,7 @@ docker compose -f compose.yaml up -d --no-build
 
 使用 Watchtower 跟踪正式版时，每次推送固定版本后，在发布端执行 `docker buildx imagetools create --prefer-index=false -t chirophy/fxwatch:latest chirophy/fxwatch:1.3.3`，把最后的版本号换成已发布的新版本。此操作会更新所有跟踪 latest 的服务器可见的镜像。部署端使用新版独立脚本执行一次 `python3 ~/fxwatch-update.py latest`。stable 仍可用，但两个标签独立维护。Watchtower 自动更新不执行脚本的备份和回退，请单独定期备份。
 
-Docker Hub 模式可将新版 scripts/upgrade.py 单独保存为 ~/fxwatch-update.py，运行 `python3 ~/fxwatch-update.py 1.3.3`。每次只改为已发布的目标版本号，无需源码或单独执行 pull。脚本在停服前检查镜像内版本，相同镜像跳过切换。GitHub Release v1.3.3 包内已包含新版脚本。
+Docker Hub 模式可将新版 scripts/upgrade.py 单独保存为 ~/fxwatch-update.py，运行 `python3 ~/fxwatch-update.py latest`。也可将 latest 换成已发布的目标版本号，无需源码或单独执行 pull。脚本在停服前检查镜像内版本，相同镜像跳过切换。GitHub Release v1.3.3 包内已包含新版脚本。
 
 适用于标准 docker run 单容器 fxwatch，bridge、8099:8099、unless-stopped、fxwatch-data:/data。Compose 或面板托管、自定义安全或资源配置请用原部署工具更新，保留原挂载。脚本不会复制所有 Docker 选项。
 
