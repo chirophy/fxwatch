@@ -4,52 +4,9 @@
 
 容器内使用 Tini 和进程管理程序处理启动、退出与信号。采集和 Web 中任一个进程意外退出，整个容器会退出，由 `--restart unless-stopped` 重启。银行请求失败按原退避规则处理，不会因为某家银行暂时不可用就重启容器。
 
-## 从 GitHub Release 首次部署
+## 使用 Docker 镜像启动
 
-Linux 服务器需要 Docker 和 Compose v2。此包包含源码，构建时需要联网下载基础镜像与依赖。在空目录执行以下命令。
-
-```bash
-base=https://github.com/chirophy/fxwatch/releases/download/v1.3.3
-curl -fLO "$base/fxwatch-1.3.3.tar.gz" &&
-curl -fLO "$base/SHA256SUMS" &&
-grep '  fxwatch-1[.]3[.]3[.]tar[.]gz$' SHA256SUMS | sha256sum -c - &&
-tar xzf fxwatch-1.3.3.tar.gz &&
-cd fxwatch-1.3.3 &&
-docker compose up -d --build --pull never
-```
-
-已有 Compose 部署请先备份数据，保留原项目名、数据卷及 .env 设置，并检查 FXWATCH_IMAGE 是否仍指向旧版本。已有标准 docker run 部署请在校验并解压后进入源码目录，执行 `python3 scripts/upgrade.py`，跳过上面的 Compose 启动命令。
-
-## 一次构建并发布到 Docker Hub
-
-在安装了 Docker 的 Linux 服务器上获取源码并执行：
-
-```bash
-git clone https://github.com/chirophy/fxwatch.git
-cd fxwatch
-docker login --username chirophy
-bash scripts/publish-image.sh
-```
-
-登录时在服务器终端输入 Docker Hub 密码或访问令牌，不要填写到源码或聊天中。确保账号有 `chirophy/fxwatch` 的推送权限；需要时先在 Docker Hub 创建 `fxwatch` 仓库。
-
-脚本会依次构建 `chirophy/fxwatch:1.3.3`、启动临时单容器、检查四币种 API、检查正常停止，然后推送。临时容器使用独立匿名卷，不访问正式的 `fxwatch-data`。检查失败会停止发布并显示日志。正式旧服务即使正在使用 8099 也不影响该测试，因为临时容器不发布宿主机端口。
-
-脚本默认发布当前构建机器的 CPU 架构：例如 x86_64 对应 linux/amd64。它只更新 `1.3.3` 标签，不会覆盖 `latest`。
-
-如果后续服务器包含不同架构，可在有 Docker Buildx 和相应构建/模拟支持的环境分别测试，再发布多架构标签：
-
-```bash
-docker buildx create --name fxwatch-builder --driver docker-container --use
-docker buildx build --platform linux/amd64,linux/arm64 \
-  -t chirophy/fxwatch:1.3.3 --push .
-```
-
-同名 builder 已存在时使用 `docker buildx use fxwatch-builder`。此可选命令直接构建并推送，不会调用上面的运行检查脚本。
-
-## 镜像已推送到 Docker Hub 后启动
-
-镜像推送成功后执行（私有仓库需先登录）：
+首次部署直接执行以下命令。
 
 ```bash
 docker run -d \
@@ -204,3 +161,46 @@ docker image load -i fxwatch-1.3.3-image.tar
 镜像不包含实际配置、数据库或 Telegram 凭据；换服务器时另外迁移数据备份。同一服务器重建容器会继续使用原卷。
 
 参考：[容器中管理多个进程](https://docs.docker.com/engine/containers/multi-service_container/)、[Docker Hub 镜像推送](https://docs.docker.com/reference/cli/docker/image/push/)、[Docker 多架构构建](https://docs.docker.com/build/building/multi-platform/)。
+
+## 从 GitHub Release 源码构建（可选）
+
+Linux 服务器需要 Docker 和 Compose v2。此包包含源码，构建时需要联网下载基础镜像与依赖。在空目录执行以下命令。
+
+```bash
+base=https://github.com/chirophy/fxwatch/releases/download/v1.3.3
+curl -fLO "$base/fxwatch-1.3.3.tar.gz" &&
+curl -fLO "$base/SHA256SUMS" &&
+grep '  fxwatch-1[.]3[.]3[.]tar[.]gz$' SHA256SUMS | sha256sum -c - &&
+tar xzf fxwatch-1.3.3.tar.gz &&
+cd fxwatch-1.3.3 &&
+docker compose up -d --build --pull never
+```
+
+已有 Compose 部署请先备份数据，保留原项目名、数据卷及 .env 设置，并检查 FXWATCH_IMAGE 是否仍指向旧版本。已有标准 docker run 部署请在校验并解压后进入源码目录，执行 `python3 scripts/upgrade.py`，跳过上面的 Compose 启动命令。
+
+## 一次构建并发布到 Docker Hub
+
+在安装了 Docker 的 Linux 服务器上获取源码并执行：
+
+```bash
+git clone https://github.com/chirophy/fxwatch.git
+cd fxwatch
+docker login --username chirophy
+bash scripts/publish-image.sh
+```
+
+登录时在服务器终端输入 Docker Hub 密码或访问令牌，不要填写到源码或聊天中。确保账号有 `chirophy/fxwatch` 的推送权限；需要时先在 Docker Hub 创建 `fxwatch` 仓库。
+
+脚本会依次构建 `chirophy/fxwatch:1.3.3`、启动临时单容器、检查四币种 API、检查正常停止，然后推送。临时容器使用独立匿名卷，不访问正式的 `fxwatch-data`。检查失败会停止发布并显示日志。正式旧服务即使正在使用 8099 也不影响该测试，因为临时容器不发布宿主机端口。
+
+脚本默认发布当前构建机器的 CPU 架构：例如 x86_64 对应 linux/amd64。它只更新 `1.3.3` 标签，不会覆盖 `latest`。
+
+如果后续服务器包含不同架构，可在有 Docker Buildx 和相应构建/模拟支持的环境分别测试，再发布多架构标签：
+
+```bash
+docker buildx create --name fxwatch-builder --driver docker-container --use
+docker buildx build --platform linux/amd64,linux/arm64 \
+  -t chirophy/fxwatch:1.3.3 --push .
+```
+
+同名 builder 已存在时使用 `docker buildx use fxwatch-builder`。此可选命令直接构建并推送，不会调用上面的运行检查脚本。
