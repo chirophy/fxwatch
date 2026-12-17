@@ -1,6 +1,24 @@
 # 单容器 Docker 部署 · chirophy/fxwatch · 8099
 
-1.3.3 将数据库初始化、银行采集和 Web 合并进一个容器，默认使用镜像  `chirophy/fxwatch:latest`。首次启动自动创建配置和数据库；后续重启保留它们。直接访问 `http://服务器IP:8099`，不用手动创建网络、加入 NPM 网络或安装宿主机 Python。
+## 1.3.4 华夏发布时间修复（2026-12-14）
+
+镜像 1.3.4 已包含以下修复，升级后无需执行旧版补丁脚本。若曾单独挂载 hxb-sources.py，请在升级时移除该挂载。
+
+日志出现“银行未提供可识别的完整报价日期和时间”时，本补丁兼容紧凑日期、ISO 时间和全角冒号等格式。华夏发布时间缺失或无效时记录币种和截断的时间字段，等 2 秒重新读取一次整页。仍失败则继续原退避规则。不会用本地时间补齐日期。
+
+**普通 docker run** 环境将 `dist/fxwatch-hxb.sh` 上传至服务器可写目录，在该目录执行以下命令。脚本只适用于名为 fxwatch、原采集文件匹配 1.3.3 的可写容器。会备份原文件、替换采集模块并重启容器，保留数据卷。回滚请执行脚本打印的回滚命令。重建容器后该临时补丁会丢失。
+
+```sh
+sh fxwatch-hxb.sh
+docker logs --since 30m fxwatch 2>&1 | grep 华夏 | tail -10
+docker exec fxwatch python -m fxwatch --config /data/config.toml status | grep -A 1 华夏
+```
+
+**本项目只读 Compose** 环境将修复后的 `fxwatch/sources.py` 放到服务器 compose.yaml 同目录下的 `hxb-sources.py`，在 app 的 volumes 下保留数据卷并追加 `- ./hxb-sources.py:/app/fxwatch/sources.py:ro`，运行 `docker compose up -d --no-build app`。回滚或升级到包含修复的镜像时移除该挂载并再次执行同一命令。
+
+脚本末尾的联网检查不入库。若容器仍在退避期，请等下一轮成功采集，再确认看板四个币种均有效。
+
+1.3.4 将数据库初始化、银行采集和 Web 合并进一个容器，默认使用镜像  `chirophy/fxwatch:latest`。首次启动自动创建配置和数据库；后续重启保留它们。直接访问 `http://服务器IP:8099`，不用手动创建网络、加入 NPM 网络或安装宿主机 Python。
 
 容器内使用 Tini 和进程管理程序处理启动、退出与信号。采集和 Web 中任一个进程意外退出，整个容器会退出，由 `--restart unless-stopped` 重启。银行请求失败按原退避规则处理，不会因为某家银行暂时不可用就重启容器。
 
@@ -80,8 +98,8 @@ TELEGRAM_CHAT_ID=你的ChatID
 2. 获取新镜像；已经发布时使用拉取，尚未发布时可在新源码目录构建：
 
    ```bash
-   docker pull chirophy/fxwatch:1.3.3
-   # 或者在新源码目录执行：docker build -t chirophy/fxwatch:1.3.3 .
+   docker pull chirophy/fxwatch:1.3.4
+   # 或者在新源码目录执行：docker build -t chirophy/fxwatch:1.3.4 .
    ```
 
 3. 将旧项目的 `config.toml` 导入数据卷，保留目标价和采集设置。替换下面绝对路径；旧配置须使用 `/data/...` 路径并且可被 UID 10001 读取。此命令用独占写入，若卷内已有 `config.toml` 会拒绝覆盖，应先核对已有配置：
@@ -90,7 +108,7 @@ TELEGRAM_CHAT_ID=你的ChatID
    docker run --rm \
      -v fxwatch-data:/data \
      --mount type=bind,source=/旧部署目录/config.toml,target=/migration.toml,readonly \
-     chirophy/fxwatch:1.3.3 python -c \
+     chirophy/fxwatch:1.3.4 python -c \
      'from pathlib import Path; content=Path("/migration.toml").read_bytes(); f=Path("/data/config.toml").open("xb"); f.write(content); f.close()'
    ```
 
@@ -117,7 +135,7 @@ docker compose -f compose.yaml up -d --no-build
 
 ## 保留历史数据升级
 
-使用 Watchtower 跟踪正式版时，每次推送固定版本后，在发布端执行 `docker buildx imagetools create --prefer-index=false -t chirophy/fxwatch:latest chirophy/fxwatch:1.3.3`，把最后的版本号换成已发布的新版本。此操作会更新所有跟踪 latest 的服务器可见的镜像。部署端使用新版独立脚本执行一次 `python3 ~/fxwatch-update.py latest`。stable 仍可用，但两个标签独立维护。Watchtower 自动更新不执行脚本的备份和回退，请单独定期备份。
+使用 Watchtower 跟踪正式版时，每次推送固定版本后，在发布端执行 `docker buildx imagetools create --prefer-index=false -t chirophy/fxwatch:latest chirophy/fxwatch:1.3.4`，把最后的版本号换成已发布的新版本。此操作会更新所有跟踪 latest 的服务器可见的镜像。部署端使用新版独立脚本执行一次 `python3 ~/fxwatch-update.py latest`。stable 仍可用，但两个标签独立维护。Watchtower 自动更新不执行脚本的备份和回退，请单独定期备份。
 
 Docker Hub 模式可将新版 scripts/upgrade.py 单独保存为 ~/fxwatch-update.py，运行 `python3 ~/fxwatch-update.py latest`。也可将 latest 换成已发布的目标版本号，无需源码或单独执行 pull。脚本在停服前检查镜像内版本，相同镜像跳过切换。GitHub Release v1.3.3 包内已包含新版脚本。
 
@@ -153,9 +171,9 @@ docker rm fxwatch
 需要导出镜像文件时：
 
 ```bash
-docker image save -o fxwatch-1.3.3-image.tar chirophy/fxwatch:1.3.3
+docker image save -o fxwatch-1.3.4-image.tar chirophy/fxwatch:1.3.4
 # 目标服务器导入后使用相同的 docker run 命令
-docker image load -i fxwatch-1.3.3-image.tar
+docker image load -i fxwatch-1.3.4-image.tar
 ```
 
 镜像不包含实际配置、数据库或 Telegram 凭据；换服务器时另外迁移数据备份。同一服务器重建容器会继续使用原卷。
@@ -191,16 +209,16 @@ bash scripts/publish-image.sh
 
 登录时在服务器终端输入 Docker Hub 密码或访问令牌，不要填写到源码或聊天中。确保账号有 `chirophy/fxwatch` 的推送权限；需要时先在 Docker Hub 创建 `fxwatch` 仓库。
 
-脚本会依次构建 `chirophy/fxwatch:1.3.3`、启动临时单容器、检查四币种 API、检查正常停止，然后推送。临时容器使用独立匿名卷，不访问正式的 `fxwatch-data`。检查失败会停止发布并显示日志。正式旧服务即使正在使用 8099 也不影响该测试，因为临时容器不发布宿主机端口。
+脚本会依次构建 `chirophy/fxwatch:1.3.4`、启动临时单容器、检查四币种 API、检查正常停止，然后推送。临时容器使用独立匿名卷，不访问正式的 `fxwatch-data`。检查失败会停止发布并显示日志。正式旧服务即使正在使用 8099 也不影响该测试，因为临时容器不发布宿主机端口。
 
-脚本默认发布当前构建机器的 CPU 架构：例如 x86_64 对应 linux/amd64。它只更新 `1.3.3` 标签，不会覆盖 `latest`。
+脚本默认发布当前构建机器的 CPU 架构：例如 x86_64 对应 linux/amd64。它只更新 `1.3.4` 标签，不会覆盖 `latest`。
 
 如果后续服务器包含不同架构，可在有 Docker Buildx 和相应构建/模拟支持的环境分别测试，再发布多架构标签：
 
 ```bash
 docker buildx create --name fxwatch-builder --driver docker-container --use
 docker buildx build --platform linux/amd64,linux/arm64 \
-  -t chirophy/fxwatch:1.3.3 --push .
+  -t chirophy/fxwatch:1.3.4 --push .
 ```
 
 同名 builder 已存在时使用 `docker buildx use fxwatch-builder`。此可选命令直接构建并推送，不会调用上面的运行检查脚本。

@@ -2,7 +2,7 @@ name: fxwatch
 
 services:
   app:
-    image: ${FXWATCH_IMAGE:-chirophy/fxwatch:1.3.3}
+    image: ${FXWATCH_IMAGE:-chirophy/fxwatch:1.3.4}
     build:
       context: .
     container_name: fxwatch

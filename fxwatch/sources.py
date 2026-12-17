@@ -4,8 +4,10 @@ from datetime import datetime, timezone, timedelta
 from decimal import Decimal, InvalidOperation
 from html.parser import HTMLParser
 import json
+import logging
 import re
 import ssl
+import time
 import urllib.request
 
 CN = timezone(timedelta(hours=8))
@@ -26,6 +28,28 @@ URLS = {
 
 class SourceError(ValueError):
     pass
+
+
+class HxbTimeError(SourceError):
+    """Only an invalid HXB publication time warrants a second page read."""
+
+
+def hxb_timestamp(code, value):
+    # Require both parts in the same cell, even for compact or ISO timestamps.
+    normalized = value.strip().translate(str.maketrans("：年月/", ":---")).replace("日", "")
+    normalized = re.sub(r"^(\d{4})\.(\d{1,2})\.", r"\1-\2-", normalized)
+    normalized = re.sub(r"^(\d{4})(\d{2})(\d{2})[ T]*", r"\1-\2-\3 ", normalized)
+    normalized = re.sub(r"^(\d{4}-\d{2}-\d{2})(?=\d{2}:)", r"\1 ", normalized)
+    normalized = re.sub(r" (\d{2})(\d{2})(\d{2})$", r" \1:\2:\3", normalized)
+    match = re.fullmatch(
+        r"(\d{4})-(\d{1,2})-(\d{1,2})[ T](\d{1,2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(?:\+08:00)?",
+        normalized)
+    if match:
+        try:
+            return datetime(*(int(x or 0) for x in match.groups())).isoformat(" ")
+        except ValueError:
+            pass
+    raise HxbTimeError(f"华夏 {code} 发布时间无法识别，原字段 {value[:48]!r}")
 
 
 def stamp(value):
@@ -164,7 +188,7 @@ def parse(bank, text):
             elif bank == "hxb":
                 if len(row) != 7:
                     raise SourceError("华夏表格列结构改变")
-                results.append(quote(bank, code, row[4], 100, row[6]))
+                results.append(quote(bank, code, row[4], 100, hxb_timestamp(code, row[6])))
             else:
                 if len(row) != 8:
                     raise SourceError("中行表格列结构改变")
@@ -183,6 +207,16 @@ def parse(bank, text):
 
 
 def fetch(bank, timeout=20, icbc_legacy_tls=True):
+    try:
+        return _fetch_once(bank, timeout, icbc_legacy_tls)
+    except HxbTimeError as exc:
+        logging.getLogger(__name__).warning("%s，2 秒后重新读取一次", exc)
+        # Discard the whole first response. Never combine quotes across snapshots.
+        time.sleep(2)
+        return _fetch_once(bank, timeout, icbc_legacy_tls)
+
+
+def _fetch_once(bank, timeout, icbc_legacy_tls):
     context = ssl.create_default_context()
     if bank == "icbc" and icbc_legacy_tls:
         # Bank's legacy TLS endpoint; this flag is scoped to this one request.

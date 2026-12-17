@@ -18,6 +18,38 @@ NOW = datetime(2026, 11, 16, 10, 0, tzinfo=CN)
 
 
 class ParserTests(unittest.TestCase):
+    def test_hxb_publication_formats(self):
+        text = (FIXTURES / "hxb.txt").read_text(encoding="utf8")
+        original = "2026-11-16 09:35:00"
+        for value in ("20261116093500", "20261116 09:35:00", "2026-11-16T09:35:00+08:00",
+                      "2026年11月16日09：35：00", "2026.11.16 09:35", "2026-11-1609:35:00"):
+            with self.subTest(value=value):
+                rows = parse("hxb", text.replace(original, value))
+                self.assertEqual({q.quoted_at for q in rows}, {stamp(original)})
+        for value in ("", "09:35:00", "2026-11-16", "2026-02-30 09:35", "2026-11-16T09:35Z"):
+            with self.subTest(value=value), self.assertRaisesRegex(SourceError, "USD 发布时间"):
+                parse("hxb", text.replace(original, value, 1))
+
+    @patch("fxwatch.sources.time.sleep")
+    @patch("urllib.request.urlopen")
+    def test_hxb_retries_only_bad_timestamp_once(self, open_url, sleep):
+        from fxwatch.sources import fetch
+        raw = (FIXTURES / "hxb.txt").read_bytes()
+        bad = raw.replace(b"09:35:00", b"--", 1)
+        response = open_url.return_value.__enter__.return_value
+        response.url = URLS["hxb"]
+        response.headers.get_content_charset.return_value = "utf-8"
+        response.read.side_effect = [bad, raw, bad, bad, raw.replace(b"668.31", b"--")]
+        with self.assertLogs("fxwatch.sources", level="WARNING"):
+            rows, saved = fetch("hxb")
+            self.assertEqual((len(rows), saved), (4, raw))
+            with self.assertRaisesRegex(SourceError, "USD 发布时间"):
+                fetch("hxb")
+        with self.assertRaisesRegex(SourceError, "报价数值"):
+            fetch("hxb")
+        self.assertEqual(open_url.call_count, 5)
+        self.assertEqual(sleep.call_count, 2)
+
     def test_cgb_json_request_and_prices(self):
         from fxwatch.sources import fetch
         raw = (FIXTURES / "cgb_latest.json").read_bytes()

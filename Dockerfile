@@ -2,6 +2,7 @@ FROM python:3.13-slim-bookworm
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
     PYTHONUNBUFFERED=1 \
+    GUNICORN_CMD_ARGS=--no-control-socket \
     FXWATCH_CONFIG=/data/config.toml \
     TZ=Asia/Shanghai
 
